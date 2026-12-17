@@ -1,35 +1,38 @@
-
 import os
-
 from crewai import Agent, Task, Crew, Process, LLM
 from crewai_tools import SerperDevTool
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# Initialize Groq LLM
-llm = LLM(
-    model=os.getenv(
-        "GROQ_MODEL",
-        "groq/llama-3.3-70b-versatile"
-    ),
-    api_key=os.getenv("GROQ_API_KEY"),
-    temperature=0.3
-)
 
-# Optional real web research tool
-search_tool = (
-    SerperDevTool()
-    if os.getenv("SERPER_API_KEY")
-    else None
-)
+def get_llm() -> LLM:
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError(
+            "OPENAI_API_KEY missing hai. Please .env ya Streamlit Secrets mein set karein."
+        )
+
+    model_name = os.getenv("OPENAI_MODEL", "openai/gpt-4o-mini").strip()
+    if not model_name.startswith("openai/"):
+        model_name = f"openai/{model_name}"
+
+    return LLM(
+        model=model_name,
+        api_key=api_key,
+        temperature=0.3,
+    )
 
 
-async def create_content_crew(topic: str):
+def run_content_crew(topic: str) -> str:
+    clean_topic = topic.strip()
+    if len(clean_topic) < 3:
+        raise ValueError("Topic kam az kam 3 characters ka hona chahiye.")
 
+    llm = get_llm()
+    search_tool = SerperDevTool() if os.getenv("SERPER_API_KEY") else None
     tools = [search_tool] if search_tool else []
 
-    # AGENT 1: Research Agent
     research_agent = Agent(
         role="Professional Research Analyst",
         goal=(
@@ -43,11 +46,10 @@ async def create_content_crew(topic: str):
         ),
         tools=tools,
         llm=llm,
-        verbose=True,
-        allow_delegation=False
+        verbose=False,
+        allow_delegation=False,
     )
 
-    # AGENT 2: Content Strategist
     strategist_agent = Agent(
         role="Senior Content Strategist",
         goal=(
@@ -60,11 +62,10 @@ async def create_content_crew(topic: str):
             "and engaging content structures."
         ),
         llm=llm,
-        verbose=True,
-        allow_delegation=False
+        verbose=False,
+        allow_delegation=False,
     )
 
-    # AGENT 3: Content Writer
     writer_agent = Agent(
         role="Professional Content Writer",
         goal=(
@@ -76,11 +77,10 @@ async def create_content_crew(topic: str):
             "specialized in informative articles."
         ),
         llm=llm,
-        verbose=True,
-        allow_delegation=False
+        verbose=False,
+        allow_delegation=False,
     )
 
-    # AGENT 4: Content Reviewer
     reviewer_agent = Agent(
         role="Content Quality Reviewer",
         goal=(
@@ -92,11 +92,10 @@ async def create_content_crew(topic: str):
             "content meets high quality standards."
         ),
         llm=llm,
-        verbose=True,
-        allow_delegation=False
+        verbose=False,
+        allow_delegation=False,
     )
 
-    # TASK 1: Research
     research_task = Task(
         description=(
             "Research the following topic: {topic}. "
@@ -111,10 +110,9 @@ async def create_content_crew(topic: str):
             "A detailed research report containing "
             "key findings, facts, benefits and challenges."
         ),
-        agent=research_agent
+        agent=research_agent,
     )
 
-    # TASK 2: Strategy
     strategy_task = Task(
         description=(
             "Using the research report, create a professional "
@@ -127,10 +125,9 @@ async def create_content_crew(topic: str):
             "and logically organized sections."
         ),
         agent=strategist_agent,
-        context=[research_task]
+        context=[research_task],
     )
 
-    # TASK 3: Writing
     writing_task = Task(
         description=(
             "Write a complete professional article about {topic}. "
@@ -142,10 +139,9 @@ async def create_content_crew(topic: str):
             "A polished, informative article in Markdown format."
         ),
         agent=writer_agent,
-        context=[research_task, strategy_task]
+        context=[research_task, strategy_task],
     )
 
-    # TASK 4: Review
     review_task = Task(
         description=(
             "Review the written article about {topic}. "
@@ -159,25 +155,15 @@ async def create_content_crew(topic: str):
             "with strengths and improvement suggestions."
         ),
         agent=reviewer_agent,
-        context=[research_task, strategy_task, writing_task]
+        context=[research_task, strategy_task, writing_task],
     )
 
-    # Create Crew
     content_crew = Crew(
-        agents=[
-            research_agent,
-            strategist_agent,
-            writer_agent,
-            reviewer_agent
-        ],
-        tasks=[
-            research_task,
-            strategy_task,
-            writing_task,
-            review_task
-        ],
+        agents=[research_agent, strategist_agent, writer_agent, reviewer_agent],
+        tasks=[research_task, strategy_task, writing_task, review_task],
         process=Process.sequential,
-        verbose=True
+        verbose=False,
     )
 
-    return content_crew.kickoff(inputs={"topic": topic})
+    result = content_crew.kickoff(inputs={"topic": clean_topic})
+    return str(result)

@@ -1,11 +1,5 @@
-
+streamlit
 crewai
-fastapi
-uvicorn
-jinja2
-python-dotenv
-python-multipart
-pytest
-httpx
-markdown
 crewai-tools
+python-dotenv
+pytest

@@ -1,0 +1,53 @@
+name: CI/CD
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  ci-test:
+    name: Test & Verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        env:
+          OPENAI_API_KEY: "sk-ci-dummy-key"
+          OPENAI_MODEL: "openai/gpt-4o-mini"
+        run: pytest -v
+
+  cd-deploy:
+    name: Continuous Deployment (Streamlit)
+    needs: ci-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ping Streamlit App URL to trigger wake/refresh
+        env:
+          STREAMLIT_APP_URL: ${{ secrets.STREAMLIT_APP_URL }}
+        run: |
+          if [ -z "$STREAMLIT_APP_URL" ]; then
+            echo "STREAMLIT_APP_URL secret set nahi hai; Streamlit Cloud repo push par khud update kar dega."
+            exit 0
+          fi
+
+          echo "Checking Streamlit app at: $STREAMLIT_APP_URL"
+          curl -fsSL --max-time 30 "$STREAMLIT_APP_URL" > /dev/null
+          echo "Streamlit app reachable aur updated."
